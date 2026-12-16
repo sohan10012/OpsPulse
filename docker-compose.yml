@@ -1,0 +1,54 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: opspulse-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - opspulse_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: opspulse-server
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      CLIENT_URL: http://localhost:5173
+      MONGODB_URI: mongodb://mongodb:27017/opspulse
+      JWT_SECRET: ${JWT_SECRET:-opspulse_docker_dev_secret_change_me_in_prod_32chars}
+      JWT_EXPIRES_IN: 7d
+      COOKIE_NAME: opspulse_token
+      MONITOR_TICK_INTERVAL_SECONDS: 15
+      MONITOR_CONCURRENCY_LIMIT: 5
+      MONITOR_MAX_RESPONSE_BYTES: 1048576
+      HEALTHCHECK_RETENTION_DAYS: 30
+      MONITOR_ALLOW_SIMULATED: "true"
+      LOG_LEVEL: info
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    container_name: opspulse-client
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "5173:80"
+
+volumes:
+  opspulse_mongo_data:
