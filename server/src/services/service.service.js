@@ -156,6 +156,8 @@ export async function toggleServiceMonitoring(ownerId, serviceId, monitoringEnab
   service.monitoringEnabled = monitoringEnabled;
   if (!monitoringEnabled) {
     service.currentHealth = 'paused';
+    service.nextCheckAt = null;
+    service.lastError = null;
   } else {
     service.currentHealth = 'unknown';
     service.consecutiveFailures = 0;
