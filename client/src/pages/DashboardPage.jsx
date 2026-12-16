@@ -379,7 +379,8 @@ export function DashboardPage() {
   );
 }
 
-function KpiCard({ label, value, sub, icon: Icon, accent = 'neutral' }) {
+function KpiCard({ label, value, sub, icon, accent = 'neutral' }) {
+  const IconComponent = icon;
   const accentText =
     accent === 'emerald'
       ? 'text-emerald-400'
@@ -393,7 +394,7 @@ function KpiCard({ label, value, sub, icon: Icon, accent = 'neutral' }) {
     <div className="rounded-lg border border-[#1F2937] bg-[#111827] p-4">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-[#94A3B8]">{label}</span>
-        <Icon className="h-4 w-4 text-[#64748B]" />
+        <IconComponent className="h-4 w-4 text-[#64748B]" />
       </div>
       <div className={`mt-2 text-2xl font-semibold tracking-tight font-mono ${accentText}`}>
         {value}
