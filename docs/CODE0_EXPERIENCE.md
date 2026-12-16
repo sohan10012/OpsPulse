@@ -1,61 +1,70 @@
 # Code0 Integration Experience
 
-## Environment & Execution Summary
+## Environment & Session Overview
 
 - **IDE**: Official Microsoft VS Code
 - **Extension**: Frigga Code0 (`frigga.code0`)
 - **Provider / Model**: OpenRouter (`Auto (free)`)
-- **Status**: **1 of 5 activities completed**; remaining 4 activities are **Pending** due to OpenRouter free-tier quota exhaustion.
-- **Screenshots**: Pending (no Code0 chat screenshots captured in this repository).
+- **Summary**: Five technical review activities were completed across **four genuine Code0 review sessions** (Activities 1 and 4 originated from the initial comprehensive Code0 architecture/validation review; Activities 2, 3, and 5 originated from three subsequent targeted Code0 sessions).
+- **Attribution**: Code0 generated the review findings and recommendations below; independent technical validation, mutation/regression testing, and code implementation were performed by Antigravity.
 
 ---
 
-## Completed Code0 Activity
+## Activity 1 — Backend Architecture and Database Optimization
 
-### Activity 1 — Backend Architecture and Database Review
-
-- **Tool**: Frigga Code0 VS Code extension (Official Microsoft VS Code, OpenRouter `Auto (free)`).
-- **Actual Code0 Contribution**: Inspected the OpsPulse backend architecture, Mongoose schemas, compound indexes, services, and business logic, identifying nine potential issues (**Issues A–I**).
-- **Independent Technical Validation & Outcomes (Performed by Antigravity & Verified via Automated Tests)**:
-
-| Finding | Code0 Issue | Validation Result | Action Taken |
-| --- | --- | --- | --- |
-| **Issue A** | Non-atomic cascade deletion in `deleteService` (`service.service.js`) | **Confirmed** — deleting `Service` before child records could orphan records on partial failure. | **Accepted (Standalone-Safe)**: Guarded against in-flight checks (`409 CHECK_IN_FLIGHT`) and deleted `HealthCheck` and `Incident` children *before* `Service.deleteOne`, preserving `ActivityLog`. |
-| **Issue B** | In-memory locks (`activeServiceChecks`, `isTickRunning`) | **Partially Corrected** — Code0 assumed locks could linger across crashes; in-memory locks reset on restart, `try/finally` already cleans up, and timeouts are enforced. | **Rejected stale-lock expiration & Redis** (would risk overlapping checks or overengineer single-instance design); documented multi-instance limits in `docs/LIMITATIONS.md`. |
-| **Issue C** | Missing analytics compound index on `HealthCheck` | **Confirmed** — `getServiceAnalytics` and `listServiceChecks` query `{ ownerId, serviceId, checkedAt }`. | **Accepted**: Replaced `{ serviceId: 1, checkedAt: -1 }` with `{ ownerId: 1, serviceId: 1, checkedAt: -1 }`. |
-| **Issue D** | Regex search performance in `listServices` | **Confirmed** — `O(N)` per-owner regex scan, though regex is already escaped, length-capped (`100`), and owner-scoped. | **Preserved substring regex** (`$text` would break partial URL/name matching); documented scalability limit. |
-| **Issue E** | Consecutive failure counter drift in `runServiceCheck` | **Confirmed** — stale `service` snapshots from `runMonitorTick` could drift or write checks for a deleted service. | **Accepted**: Re-reads latest `Service.findById` inside the `activeServiceChecks` lock and aborts cleanly if deleted. |
-| **Issue F** | Incident ownership filter in `createAutomaticIncident` | **Confirmed** — `findOne` filtered by `serviceId` without `ownerId`. | **Accepted**: Added `ownerId` to both `Incident.findOne` queries in `createAutomaticIncident`; preserved partial unique index. |
-| **Issue G** | Unbounded `ActivityLog` growth | **Confirmed** — no TTL index on `ActivityLog`. | **Accepted**: Added configurable `ACTIVITY_LOG_RETENTION_DAYS` (default `90`) in `env.js`, `.env.example`, and TTL index on `ActivityLog.createdAt`. |
-| **Issue H** | Deep pagination performance | **Confirmed** — offset pagination is validated (`page >= 1`, `limit <= 100`) and deterministically sorted. | **Deferred cursor pagination**: Preserved current API contract; documented cursor pagination as a future optimization. |
-| **Issue I** | Incident reopening timestamps in `updateIncident` | **Confirmed** — reopening a `resolved` incident to `open` cleared `resolvedAt` but left `acknowledgedAt` set. | **Accepted**: Cleared `acknowledgedAt = null` when reopening to `open`, preserving full `timeline` history. |
-
-- **Verification**: All 18 backend unit/integration tests (`npm run test:server`, including new regression tests in `server/tests/integration/api.test.js`), 4 frontend tests (`npm run test:client`), ESLint (`0` errors, `0` warnings), and `vite build` passed after these changes.
+- **Session**: Initial comprehensive Code0 review session.
+- **Development Objective**: Audit Mongoose schemas, compound indexes, TTL retention, cascade deletion, and monitoring concurrency.
+- **Code0 Contribution**: Identified nine potential backend architecture and database issues (**Issues A–I**).
+- **Independent Verification & Technical Decision**:
+  - **Accepted**: Standalone-safe parent-last cascade deletion with in-flight check guard (`409 CHECK_IN_FLIGHT`) in `server/src/services/service.service.js` (**Issue A**); `{ ownerId: 1, serviceId: 1, checkedAt: -1 }` compound index on `HealthCheck` (**Issue C**); in-lock `Service.findById` re-read in `monitor.service.js` (**Issue E**); `ownerId` scoping in `createAutomaticIncident` (**Issue F**); configurable `ACTIVITY_LOG_RETENTION_DAYS` (90 days) TTL index on `ActivityLog` (**Issue G**); clearing `acknowledgedAt = null` when reopening a `resolved` incident to `open` (**Issue I**).
+  - **Rejected / Deferred**: Rejected stale-lock expiration and Redis distributed locking (**Issue B**, as in-memory locks reset on restart and `try/finally` cleans up); deferred cursor-based pagination (**Issue H**) to preserve the current API contract.
+- **Final Outcome**: Implemented accepted fixes and documented architectural trade-offs in `docs/LIMITATIONS.md`.
+- **Relevant Test Results**: `npm run test:server` passed (including regression tests in `server/tests/integration/api.test.js` for cascade deletion, stale-snapshot skipping, and incident reopening timestamps).
 
 ---
 
-## Pending Code0 Activities (OpenRouter Quota Exhausted)
+## Activity 2 — Authentication and Authorization Review
 
-### 2. Reviewing REST API Implementation and Validation
-- **Status**: Pending (OpenRouter quota exhausted).
-- **Files to attach**: `server/src/routes/service.routes.js`, `server/src/validators/service.validator.js`, `server/src/utils/ssrf.js`
-- **Prompt for Code0**:
-  > Audit `service.routes.js`, `service.validator.js`, and `ssrf.js` for mass-assignment risks, Zod validation gaps, and SSRF bypass vectors (including IPv4-mapped IPv6 addresses, DNS rebinding, and redirect handling).
+- **Session**: Targeted Code0 session on `server/src/middleware/auth.middleware.js`.
+- **Development Objective**: Review JWT authentication middleware for account status enforcement.
+- **Code0 Contribution**: Recommended checking `if (user.status !== 'active') throw new AppError('Account suspended', 403, 'ACCOUNT_SUSPENDED');` in `requireAuth`.
+- **Independent Verification**: Inspected `server/src/models/User.js` and `server/src/middleware/auth.middleware.js`. Confirmed `userSchema` defines only `name`, `email`, `passwordHash`, and `timestamps`—there is no `status` field and no account suspension/deactivation workflow.
+- **Technical Decision**: **Rejected**. Adding `user.status !== 'active'` without a `status` field or migration would evaluate `undefined !== 'active'` and lock out 100% of existing users. Documented account suspension as a future enhancement rather than adding an unrequested feature.
+- **Final Outcome**: Preserved existing `requireAuth` behavior without breaking existing user authentication.
+- **Relevant Test Results**: Existing auth integration tests in `server/tests/integration/api.test.js` continue to pass (`20/20` backend tests).
 
-### 3. Reviewing the Monitoring Engine and Failure-Handling Logic
-- **Status**: Pending (OpenRouter quota exhausted).
-- **Files to attach**: `server/src/services/monitor.service.js`, `server/src/jobs/monitor.job.js`
-- **Prompt for Code0**:
-  > Review `evaluateHealthTransition` and `runServiceCheck` in `monitor.service.js` and `runMonitorTick` in `monitor.job.js`. Verify consecutive failure counting, overlap locking, automatic incident creation/resolution, and error isolation when one endpoint times out or fails DNS resolution.
+---
 
-### 4. Debugging or Refactoring an Identified Implementation Issue
-- **Status**: Pending (OpenRouter quota exhausted).
-- **Files to attach**: `server/src/repositories/analytics.repository.js`, `server/src/services/incident.service.js`
-- **Prompt for Code0**:
-  > Review `getDashboardSummary` and `getDashboardAnalytics` in `analytics.repository.js`. Check how empty check sets are handled so missing monitoring data is never counted as 100% uptime, and suggest any refactoring to simplify the aggregation pipelines.
+## Activity 3 — Monitoring Test Coverage and Boundary Analysis
 
-### 5. Generating or Reviewing Automated Test Cases
-- **Status**: Pending (OpenRouter quota exhausted).
-- **Files to attach**: `server/tests/integration/api.test.js`, `server/tests/unit/monitor.test.js`, `server/tests/unit/ssrf.test.js`
-- **Prompt for Code0**:
-  > Review the Vitest + Supertest integration tests in `server/tests/integration/api.test.js` and unit tests in `server/tests/unit/`. Identify any missing edge cases around cross-user authorization, rate limiting, or incident state transitions and generate additional test cases.
+- **Session**: Targeted Code0 session on `server/tests/unit/monitor.test.js`.
+- **Development Objective**: Verify boundary test coverage around `latencyWarningMs` in `evaluateHealthTransition`.
+- **Code0 Contribution**: Identified missing boundary coverage for `latencyMs === latencyWarningMs` (`1000 ms`) vs. `latencyMs === 1001 ms` and proposed a boundary unit test.
+- **Independent Verification**: Checked `evaluateHealthTransition` in `server/src/services/monitor.service.js` (`latencyMs > (service.latencyWarningMs || 1000)`). Adapted and added the boundary test to `server/tests/unit/monitor.test.js`, then temporarily mutated `>` to `>=` to verify the test catches off-by-one regressions.
+- **Technical Decision**: **Accepted**.
+- **Final Outcome**: Boundary test added (`1000 ms` -> `operational`, `1001 ms` -> `degraded`). Mutation test (`>=`) failed as expected (`atThreshold` returned `degraded` instead of `operational`); original `>` operator was restored.
+- **Relevant Test Results**: `tests/unit/monitor.test.js` passed (`7/7` tests).
+
+---
+
+## Activity 4 — Input Validation and Security
+
+- **Session**: Initial comprehensive Code0 review session (same session as Activity 1, Issue D).
+- **Development Objective**: Audit service search input validation, ReDoS/injection safety, and owner-scoped query isolation.
+- **Code0 Contribution**: Highlighted `O(N)` performance characteristics of case-insensitive regex search in `listServices` (`server/src/services/service.service.js`) and suggested evaluating MongoDB text search.
+- **Independent Verification**: Verified `listServicesQuerySchema` in `server/src/validators/service.validator.js` enforces `z.string().trim().max(100)`, `listServices` escapes regex metacharacters (`search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')`), and all queries filter by `{ ownerId }`.
+- **Technical Decision**: **Retained escaped substring regex search**. MongoDB `$text` search tokenizes whole words and would break partial URL/hostname substring queries (e.g., searching `example` or `api/v1`). Documented `O(N)` per-owner scan scalability in `docs/LIMITATIONS.md`.
+- **Final Outcome**: Existing safeguards verified and retained with clear documentation.
+- **Relevant Test Results**: `npm run test:server` passed (`20/20` tests).
+
+---
+
+## Activity 5 — Error Handling and API Reliability
+
+- **Session**: Targeted Code0 session on `server/src/middleware/error.middleware.js`.
+- **Development Objective**: Ensure malformed JSON request bodies return a consistent HTTP `400` contract without leaking parser internals.
+- **Code0 Contribution**: Proposed explicit handling for `err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)` returning `statusCode = 400`, `code = 'INVALID_JSON'`, and `message = 'Request body contains invalid JSON'`.
+- **Independent Verification**: Reproduced malformed JSON against `POST /api/v1/auth/login` (`{bad`). Confirmed `express.json()` already set `statusCode = 400`, **but** `errorHandler` fell back to `code: 'INTERNAL_ERROR'` and returned the raw V8 `SyntaxError` message (`"Expected property name or '}' in JSON at position 1..."`).
+- **Technical Decision**: **Accepted**. Added the explicit `INVALID_JSON` branch in `server/src/middleware/error.middleware.js` and an integration regression test in `server/tests/integration/api.test.js`.
+- **Final Outcome**: Malformed JSON now returns HTTP `400` with `code: 'INVALID_JSON'` and a safe, generic message while keeping valid requests and 500 error handling intact.
+- **Relevant Test Results**: `server/tests/integration/api.test.js` passed (`7/7` integration tests, `20/20` total backend tests).

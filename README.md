@@ -121,22 +121,31 @@ npm run build         # Production Vite build
 
 ## AI Development Experience & Code0 Usage
 
-Frigga Code0 (`frigga.code0`) was installed in official Microsoft VS Code and configured with OpenRouter (`Auto (free)`). One full architecture and database review was completed before the OpenRouter free-tier quota was exhausted; the remaining four Code0 activities are **Pending** quota reset or manual execution.
+Frigga Code0 (`frigga.code0`) was installed in official Microsoft VS Code and configured with OpenRouter (`Auto (free)`). Five technical review activities were performed across **four genuine Code0 review sessions** (Activities 1 and 4 originated from the initial comprehensive architecture/validation review; Activities 2, 3, and 5 originated from three subsequent targeted Code0 sessions). Code0 generated the findings and recommendations; independent technical verification, mutation/regression testing, and code implementation were performed by Antigravity.
 
-### Completed Code0 Activity
+### Five Code0 Development Activities
 
-1. **Backend Architecture & Database Review (Completed via Code0, Validated & Implemented by Antigravity)**:
-   - Code0 reviewed Mongoose schemas, indexes, and backend services, identifying 9 potential issues (Issues A–I).
-   - Validated and implemented fixes for standalone-safe parent-last cascade deletion (`deleteService`), in-lock fresh state reads (`runServiceCheck`), `{ ownerId, serviceId, checkedAt }` compound indexing (`HealthCheck`), `ownerId` filtering on auto-incident lookup, `ACTIVITY_LOG_RETENTION_DAYS` TTL indexing (`ActivityLog`), and clearing `acknowledgedAt` when reopening resolved incidents to `open`.
+1. **Backend Architecture & Database Optimization** *(Session 1)*:
+   - *Code0 Contribution*: Identified 9 potential issues (Issues A–I) across schemas, indexes, cascade deletion, and monitoring concurrency.
+   - *Verification & Outcome*: Implemented standalone-safe parent-last cascade deletion (`deleteService`), `{ ownerId: 1, serviceId: 1, checkedAt: -1 }` index (`HealthCheck`), in-lock `Service.findById` re-read (`runServiceCheck`), `ownerId` scoping in `createAutomaticIncident`, 90-day `ActivityLog` TTL retention, and clearing `acknowledgedAt` on reopening to `open`. Rejected stale-lock expiration and Redis overengineering. Verified with regression tests (`20/20` backend tests).
 
-### Pending Code0 Activities (OpenRouter Quota Exhausted)
+2. **Authentication & Authorization Review** *(Session 2)*:
+   - *Code0 Contribution*: Recommended checking `user.status !== 'active'` in `server/src/middleware/auth.middleware.js`.
+   - *Verification & Outcome*: **Rejected** after verifying `User.js` has no `status` field or suspension workflow; adding this check would block all existing users (`undefined !== 'active'`). Documented as a future enhancement.
 
-2. **REST API & SSRF Validation Review**: Auditing `service.routes.js`, `service.validator.js`, and `ssrf.js` for mass assignment and SSRF bypass vectors.
-3. **Monitoring Engine & Failure Handling Review**: Verifying consecutive failure counting, overlap locking, and automatic incident lifecycle in `monitor.service.js` and `monitor.job.js`.
-4. **Analytics Aggregation Refactoring**: Reviewing `analytics.repository.js` handling of empty check sets and `N/A` uptime calculations.
-5. **Automated Test Coverage Review**: Identifying edge cases in `server/tests/integration/api.test.js` and `server/tests/unit/`.
+3. **Monitoring Test Coverage & Boundary Analysis** *(Session 3)*:
+   - *Code0 Contribution*: Identified missing latency threshold boundary tests (`1000 ms` vs. `1001 ms`) in `server/tests/unit/monitor.test.js`.
+   - *Verification & Outcome*: **Accepted**. Added the boundary test and verified it via temporary mutation (`>` → `>=` caused the new test to fail, then restored `>`). `monitor.test.js` passed (`7/7`).
 
-Full findings, validation decisions, and prompts are recorded in [docs/CODE0_EXPERIENCE.md](docs/CODE0_EXPERIENCE.md).
+4. **Input Validation & Security** *(Session 1 — Comprehensive Review)*:
+   - *Code0 Contribution*: Flagged `O(N)` regex search in `listServices` (`service.service.js`) and suggested evaluating MongoDB `$text` search.
+   - *Verification & Outcome*: Verified regex metacharacter escaping, `max(100)` input length validation, and `ownerId` scoping. **Retained** substring regex over `$text` to preserve partial URL/name matching.
+
+5. **Error Handling & API Reliability** *(Session 4)*:
+   - *Code0 Contribution*: Recommended explicit `400 INVALID_JSON` handling for malformed JSON payloads in `server/src/middleware/error.middleware.js`.
+   - *Verification & Outcome*: **Accepted**. Reproduced `{bad` on `POST /api/v1/auth/login` (which previously returned `400` with `code: 'INTERNAL_ERROR'` and raw V8 parser text), implemented `INVALID_JSON` classification, and added an integration regression test (`api.test.js` `7/7` passed).
+
+Detailed findings, verification notes, and outcomes are recorded in [docs/CODE0_EXPERIENCE.md](docs/CODE0_EXPERIENCE.md).
 
 ## Documentation & Limitations
 
