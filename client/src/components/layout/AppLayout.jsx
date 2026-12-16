@@ -42,25 +42,28 @@ export function AppLayout() {
 
   const renderNavLinks = (isMobile = false) => (
     <nav className="flex-1 space-y-1 px-2.5 py-4" aria-label="Primary navigation">
-      {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          onClick={() => isMobile && setMobileOpen(false)}
-          className={({ isActive }) =>
-            `flex items-center gap-3 rounded-md px-3 min-h-[44px] text-sm font-medium transition-colors duration-150 ${
-              isActive
-                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                : 'text-[#94A3B8] hover:bg-[#161E2E] hover:text-[#F8FAFC] border border-transparent'
-            }`
-          }
-          title={collapsed && !isMobile ? label : undefined}
-        >
-          <Icon className="h-4 w-4 shrink-0" />
-          {(!collapsed || isMobile) && <span className="truncate">{label}</span>}
-        </NavLink>
-      ))}
+      {NAV_ITEMS.map(({ to, label, icon, end }) => {
+        const IconComponent = icon;
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            onClick={() => isMobile && setMobileOpen(false)}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-md px-3 min-h-[44px] text-sm font-medium transition-colors duration-150 ${
+                isActive
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                  : 'text-[#94A3B8] hover:bg-[#161E2E] hover:text-[#F8FAFC] border border-transparent'
+              }`
+            }
+            title={collapsed && !isMobile ? label : undefined}
+          >
+            <IconComponent className="h-4 w-4 shrink-0" />
+            {(!collapsed || isMobile) && <span className="truncate">{label}</span>}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 
