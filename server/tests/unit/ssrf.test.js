@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isBlockedIP, validateAndNormalizeUrl } from '../../src/utils/ssrf.js';
 import { createServiceSchema } from '../../src/validators/service.validator.js';
-import { registerSchema } from '../../src/validators/auth.validator.js';
+import { registerSchema, updatePasswordSchema } from '../../src/validators/auth.validator.js';
 
 describe('SSRF protection & URL validation', () => {
   it('blocks loopback, private, and cloud metadata IPv4 addresses', () => {
@@ -21,6 +21,8 @@ describe('SSRF protection & URL validation', () => {
     expect(isBlockedIP('fc00::1')).toBe(true);
     expect(isBlockedIP('::ffff:127.0.0.1')).toBe(true);
     expect(isBlockedIP('::ffff:169.254.169.254')).toBe(true);
+    expect(isBlockedIP('fec0::1')).toBe(true);
+    expect(isBlockedIP('64:ff9b::1')).toBe(true);
     expect(isBlockedIP('2606:4700:4700::1111')).toBe(false);
   });
 
@@ -59,5 +61,19 @@ describe('Request validators', () => {
       password: '123',
     });
     expect(weak.success).toBe(false);
+  });
+
+  it('rejects reusing the current password on password update', () => {
+    const reused = updatePasswordSchema.safeParse({
+      currentPassword: 'Password123!',
+      newPassword: 'Password123!',
+    });
+    expect(reused.success).toBe(false);
+
+    const valid = updatePasswordSchema.safeParse({
+      currentPassword: 'Password123!',
+      newPassword: 'NewPassword456!',
+    });
+    expect(valid.success).toBe(true);
   });
 });
