@@ -53,21 +53,28 @@ export async function runServiceCheck(service, { source = 'scheduled', transport
 
   activeServiceChecks.add(serviceKey);
   try {
-    const previousHealth = service.currentHealth;
+    // Re-read the latest service state inside the per-service lock to avoid stale counter drift
+    // or writing checks for a service that was deleted while queued.
+    const currentService = await Service.findById(service._id);
+    if (!currentService) {
+      return { skipped: true, reason: 'Service no longer exists' };
+    }
+
+    const previousHealth = currentService.currentHealth;
     let checkResult;
     let checkSource = source;
 
     try {
       if (transport) {
-        checkResult = await transport(service);
-      } else if (service.isSimulated && env.MONITOR_ALLOW_SIMULATED) {
+        checkResult = await transport(currentService);
+      } else if (currentService.isSimulated && env.MONITOR_ALLOW_SIMULATED) {
         checkSource = 'simulated';
-        checkResult = await executeSimulatedCheck({ service });
+        checkResult = await executeSimulatedCheck({ service: currentService });
       } else {
         checkResult = await executeHttpCheck({
-          url: service.url,
-          timeoutMs: service.timeoutMs,
-          expectedStatus: service.expectedStatus,
+          url: currentService.url,
+          timeoutMs: currentService.timeoutMs,
+          expectedStatus: currentService.expectedStatus,
         });
       }
     } catch (err) {
@@ -80,13 +87,13 @@ export async function runServiceCheck(service, { source = 'scheduled', transport
       };
     }
 
-    const transition = evaluateHealthTransition(service, checkResult);
+    const transition = evaluateHealthTransition(currentService, checkResult);
     const now = new Date();
-    const nextCheckAt = new Date(now.getTime() + (service.intervalSeconds || 60) * 1000);
+    const nextCheckAt = new Date(now.getTime() + (currentService.intervalSeconds || 60) * 1000);
 
     const healthCheck = await HealthCheck.create({
-      ownerId: service.ownerId,
-      serviceId: service._id,
+      ownerId: currentService.ownerId,
+      serviceId: currentService._id,
       statusCode: checkResult.statusCode ?? null,
       latencyMs: checkResult.latencyMs ?? 0,
       success: Boolean(checkResult.success),
@@ -94,14 +101,14 @@ export async function runServiceCheck(service, { source = 'scheduled', transport
       errorType: checkResult.errorType ?? null,
       errorMessage: checkResult.errorMessage ?? null,
       source: checkSource,
-      isDemo: service.isDemo || false,
+      isDemo: currentService.isDemo || false,
       checkedAt: now,
     });
 
     const updatedService = await Service.findByIdAndUpdate(
-      service._id,
+      currentService._id,
       {
-        currentHealth: service.monitoringEnabled ? transition.nextHealth : 'paused',
+        currentHealth: currentService.monitoringEnabled ? transition.nextHealth : 'paused',
         consecutiveFailures: transition.consecutiveFailures,
         lastCheckedAt: now,
         nextCheckAt,
@@ -112,41 +119,41 @@ export async function runServiceCheck(service, { source = 'scheduled', transport
       { new: true }
     );
 
-    if (service.monitoringEnabled && previousHealth !== transition.nextHealth) {
+    if (currentService.monitoringEnabled && previousHealth !== transition.nextHealth) {
       await recordActivity({
-        ownerId: service.ownerId,
+        ownerId: currentService.ownerId,
         eventType: 'service.health_changed',
         entityType: 'service',
-        entityId: service._id,
-        entityName: service.name,
-        description: `${service.name} health changed from ${previousHealth} to ${transition.nextHealth}`,
+        entityId: currentService._id,
+        entityName: currentService.name,
+        description: `${currentService.name} health changed from ${previousHealth} to ${transition.nextHealth}`,
         metadata: {
           from: previousHealth,
           to: transition.nextHealth,
           latencyMs: checkResult.latencyMs,
           statusCode: checkResult.statusCode,
         },
-        isDemo: service.isDemo || false,
+        isDemo: currentService.isDemo || false,
       });
     }
 
     // Automatic incident lifecycle
-    if (service.monitoringEnabled && transition.nextHealth === 'down') {
+    if (currentService.monitoringEnabled && transition.nextHealth === 'down') {
       await createAutomaticIncident({
-        ownerId: service.ownerId,
-        service: updatedService || service,
+        ownerId: currentService.ownerId,
+        service: updatedService || currentService,
         reason: checkResult.errorMessage
           ? `Consecutive failure #${transition.consecutiveFailures}: ${checkResult.errorMessage}`
           : undefined,
       });
     } else if (
-      service.monitoringEnabled &&
+      currentService.monitoringEnabled &&
       previousHealth === 'down' &&
       checkResult.success
     ) {
       await resolveAutomaticIncidentForService({
-        ownerId: service.ownerId,
-        service: updatedService || service,
+        ownerId: currentService.ownerId,
+        service: updatedService || currentService,
       });
     }
 

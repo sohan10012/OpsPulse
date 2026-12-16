@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env.js';
 
 export const ACTIVITY_EVENT_TYPES = [
   'service.created',
@@ -71,5 +72,9 @@ const activityLogSchema = new mongoose.Schema(
 
 activityLogSchema.index({ ownerId: 1, createdAt: -1 });
 activityLogSchema.index({ ownerId: 1, eventType: 1, createdAt: -1 });
+activityLogSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: env.ACTIVITY_LOG_RETENTION_DAYS * 24 * 60 * 60 }
+);
 
 export const ActivityLog = mongoose.model('ActivityLog', activityLogSchema);

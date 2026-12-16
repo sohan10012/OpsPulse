@@ -3,6 +3,9 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { ActivityLog } from '../../src/models/ActivityLog.js';
+import { HealthCheck } from '../../src/models/HealthCheck.js';
+import { Incident } from '../../src/models/Incident.js';
 import { Service } from '../../src/models/Service.js';
 import { runServiceCheck } from '../../src/services/monitor.service.js';
 
@@ -185,5 +188,71 @@ describe('OpsPulse Backend Integration Tests', () => {
     const actRes = await agent.get('/api/v1/activity');
     expect(actRes.status).toBe(200);
     expect(actRes.body.data.items.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('clears acknowledgedAt and resolvedAt when reopening a resolved incident to open', async () => {
+    const { agent } = await registerAndLogin('reopen@opspulse.dev', 'Reopen Ops');
+    const svcRes = await agent.post('/api/v1/services').send({
+      name: 'Edge Proxy',
+      url: 'https://edge.example.com/health',
+    });
+    const serviceId = svcRes.body.data.service._id;
+
+    const incRes = await agent.post('/api/v1/incidents').send({
+      serviceId,
+      title: 'Intermittent 502s',
+      severity: 'medium',
+    });
+    const incId = incRes.body.data.incident._id;
+
+    await agent.post(`/api/v1/incidents/${incId}/acknowledge`);
+    const resolved = await agent.post(`/api/v1/incidents/${incId}/resolve`).send({
+      resolutionNotes: 'Cleared cache',
+    });
+    expect(resolved.body.data.incident.acknowledgedAt).toBeTruthy();
+    expect(resolved.body.data.incident.resolvedAt).toBeTruthy();
+
+    const reopened = await agent.patch(`/api/v1/incidents/${incId}`).send({ status: 'open' });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.data.incident.status).toBe('open');
+    expect(reopened.body.data.incident.resolvedAt).toBeNull();
+    expect(reopened.body.data.incident.acknowledgedAt).toBeNull();
+    expect(reopened.body.data.incident.timeline.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('cascade-deletes checks and incidents while preserving activity logs and skipping deleted services in monitor', async () => {
+    const { agent } = await registerAndLogin('cascade@opspulse.dev', 'Cascade Ops');
+    const svcRes = await agent.post('/api/v1/services').send({
+      name: 'Temp Service',
+      url: 'https://temp.example.com/health',
+    });
+    const serviceId = svcRes.body.data.service._id;
+    const svcSnapshot = await Service.findById(serviceId);
+
+    await runServiceCheck(svcSnapshot, {
+      source: 'scheduled',
+      transport: async () => ({ statusCode: 200, latencyMs: 50, success: true }),
+    });
+    await agent.post('/api/v1/incidents').send({
+      serviceId,
+      title: 'Temp Incident',
+      severity: 'low',
+    });
+
+    const delRes = await agent.delete(`/api/v1/services/${serviceId}`);
+    expect(delRes.status).toBe(200);
+
+    expect(await HealthCheck.countDocuments({ serviceId })).toBe(0);
+    expect(await Incident.countDocuments({ serviceId })).toBe(0);
+    const logs = await ActivityLog.find({ entityId: serviceId, eventType: 'service.deleted' });
+    expect(logs).toHaveLength(1);
+
+    // Running a check against a stale snapshot after deletion skips without creating orphans
+    const staleCheck = await runServiceCheck(svcSnapshot, {
+      source: 'scheduled',
+      transport: async () => ({ statusCode: 200, latencyMs: 50, success: true }),
+    });
+    expect(staleCheck.skipped).toBe(true);
+    expect(await HealthCheck.countDocuments({ serviceId })).toBe(0);
   });
 });

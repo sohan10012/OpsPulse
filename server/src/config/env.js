@@ -19,6 +19,7 @@ const envSchema = z.object({
   MONITOR_CONCURRENCY_LIMIT: z.coerce.number().int().min(1).max(50).default(5),
   MONITOR_MAX_RESPONSE_BYTES: z.coerce.number().int().min(1024).max(10485760).default(1048576),
   HEALTHCHECK_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  ACTIVITY_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
   MONITOR_ALLOW_SIMULATED: z
     .enum(['true', 'false'])
     .default('true')

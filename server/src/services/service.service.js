@@ -3,7 +3,7 @@ import { Incident } from '../models/Incident.js';
 import { Service } from '../models/Service.js';
 import { AppError } from '../utils/errors.js';
 import { recordActivity } from './activity.service.js';
-import { runServiceCheck } from './monitor.service.js';
+import { isCheckInFlight, runServiceCheck } from './monitor.service.js';
 
 export async function listServices({
   ownerId,
@@ -124,16 +124,27 @@ export async function updateService(ownerId, serviceId, data) {
 }
 
 export async function deleteService(ownerId, serviceId) {
-  const service = await Service.findOneAndDelete({ _id: serviceId, ownerId });
+  const service = await Service.findOne({ _id: serviceId, ownerId });
   if (!service) {
     throw new AppError('Service not found', 404, 'NOT_FOUND');
   }
 
-  // Explicit cascade deletion of historical health checks and associated incidents
+  if (isCheckInFlight(service._id)) {
+    throw new AppError(
+      'Cannot delete service while a health check is in progress; please retry shortly',
+      409,
+      'CHECK_IN_FLIGHT'
+    );
+  }
+
+  // Delete child telemetry and incidents before removing the parent service so a partial
+  // failure leaves the service intact for retry rather than creating unreachable orphans.
   await Promise.all([
     HealthCheck.deleteMany({ serviceId: service._id, ownerId }),
     Incident.deleteMany({ serviceId: service._id, ownerId }),
   ]);
+
+  await Service.deleteOne({ _id: service._id, ownerId });
 
   await recordActivity({
     ownerId,

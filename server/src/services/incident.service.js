@@ -110,6 +110,7 @@ export async function createManualIncident({ ownerId, actorName, serviceId, titl
 
 export async function createAutomaticIncident({ ownerId, service, reason }) {
   const existing = await Incident.findOne({
+    ownerId,
     serviceId: service._id,
     source: 'automatic',
     status: { $in: ['open', 'investigating'] },
@@ -156,6 +157,7 @@ export async function createAutomaticIncident({ ownerId, service, reason }) {
     // Handle race condition with partial unique index gracefully
     if (err.code === 11000) {
       return Incident.findOne({
+        ownerId,
         serviceId: service._id,
         source: 'automatic',
         status: { $in: ['open', 'investigating'] },
@@ -269,6 +271,9 @@ export async function updateIncident(ownerId, incidentId, actorName, updates) {
       incident.resolvedAt = now;
     } else if (prevStatus === 'resolved') {
       incident.resolvedAt = null;
+      if (updates.status === 'open') {
+        incident.acknowledgedAt = null;
+      }
     }
 
     if (updates.status === 'investigating' && !incident.acknowledgedAt) {
