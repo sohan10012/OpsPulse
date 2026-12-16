@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
@@ -14,6 +15,13 @@ export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+
+  app.use((req, res, next) => {
+    const requestId = req.headers['x-request-id'] || randomUUID();
+    req.id = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+  });
 
   app.use(
     helmet({
