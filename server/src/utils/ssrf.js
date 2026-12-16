@@ -71,6 +71,10 @@ export function isBlockedIPv6(ip) {
   if (/^f[cd][0-9a-f]{2}:/i.test(normalized)) return true;
   // Link-local (fe80::/10 -> fe80..febf)
   if (/^fe[89ab][0-9a-f]:/i.test(normalized)) return true;
+  // Deprecated site-local (fec0::/10 -> fec0..feff)
+  if (/^fe[cdef][0-9a-f]:/i.test(normalized)) return true;
+  // NAT64 well-known prefix (64:ff9b::/96)
+  if (normalized.startsWith('64:ff9b:')) return true;
   // Multicast (ff00::/8)
   if (/^ff[0-9a-f]{2}:/i.test(normalized)) return true;
 
