@@ -68,8 +68,8 @@ const healthCheckSchema = new mongoose.Schema(
   }
 );
 
-// Historical query indexes
-healthCheckSchema.index({ serviceId: 1, checkedAt: -1 });
+// Historical & per-service analytics query indexes
+healthCheckSchema.index({ ownerId: 1, serviceId: 1, checkedAt: -1 });
 healthCheckSchema.index({ ownerId: 1, checkedAt: -1 });
 
 // TTL index for automatic retention cleanup
