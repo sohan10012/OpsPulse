@@ -26,6 +26,25 @@ describe('Health transition & consecutive failure logic', () => {
     });
   });
 
+  it('treats latency exactly at the warning threshold as operational', () => {
+    const atThreshold = evaluateHealthTransition(baseService, {
+      success: true,
+      latencyMs: 1000,
+    });
+    expect(atThreshold).toEqual({
+      nextHealth: 'operational',
+      consecutiveFailures: 0,
+      isDegraded: false,
+    });
+
+    const justAbove = evaluateHealthTransition(baseService, {
+      success: true,
+      latencyMs: 1001,
+    });
+    expect(justAbove.nextHealth).toBe('degraded');
+    expect(justAbove.isDegraded).toBe(true);
+  });
+
   it('marks service degraded on 1st and 2nd consecutive failures, then down on 3rd', () => {
     const first = evaluateHealthTransition({ ...baseService, consecutiveFailures: 0 }, { success: false, latencyMs: 200 });
     expect(first.nextHealth).toBe('degraded');

@@ -255,4 +255,20 @@ describe('OpsPulse Backend Integration Tests', () => {
     expect(staleCheck.skipped).toBe(true);
     expect(await HealthCheck.countDocuments({ serviceId })).toBe(0);
   });
+
+  it('returns 400 INVALID_JSON without leaking parser internals on malformed JSON', async () => {
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{bad-json');
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Request body contains invalid JSON',
+      },
+    });
+  });
 });
