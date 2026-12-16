@@ -121,20 +121,22 @@ npm run build         # Production Vite build
 
 ## AI Development Experience & Code0 Usage
 
-Per Frigga Cloud Labs' assessment requirements, the local IDE environment was inspected for `frigga.code0`:
-- Local VS Code CLI (`/usr/bin/code`, Code - OSS) was checked via `code --list-extensions` and `code --install-extension frigga.code0`.
-- **Observed Result**: `Extension 'frigga.code0' not found. Failed Installing Extensions: frigga.code0`.
-- Because `frigga.code0` is not available in the local Code - OSS registry and could not be operated programmatically from this environment, all five Code0 tasks are currently **Pending** manual execution by the developer in official Microsoft VS Code.
+Frigga Code0 (`frigga.code0`) was installed in official Microsoft VS Code and configured with OpenRouter (`Auto (free)`). One full architecture and database review was completed before the OpenRouter free-tier quota was exhausted; the remaining four Code0 activities are **Pending** quota reset or manual execution.
 
-### Five Planned Code0 Tasks (Pending Manual Execution)
+### Completed Code0 Activity
 
-1. **Architecture & Mongoose Schema Review**: Reviewing TTL, scheduler, and partial unique indexes in `Service.js`, `HealthCheck.js`, and `Incident.js`.
+1. **Backend Architecture & Database Review (Completed via Code0, Validated & Implemented by Antigravity)**:
+   - Code0 reviewed Mongoose schemas, indexes, and backend services, identifying 9 potential issues (Issues A–I).
+   - Validated and implemented fixes for standalone-safe parent-last cascade deletion (`deleteService`), in-lock fresh state reads (`runServiceCheck`), `{ ownerId, serviceId, checkedAt }` compound indexing (`HealthCheck`), `ownerId` filtering on auto-incident lookup, `ACTIVITY_LOG_RETENTION_DAYS` TTL indexing (`ActivityLog`), and clearing `acknowledgedAt` when reopening resolved incidents to `open`.
+
+### Pending Code0 Activities (OpenRouter Quota Exhausted)
+
 2. **REST API & SSRF Validation Review**: Auditing `service.routes.js`, `service.validator.js`, and `ssrf.js` for mass assignment and SSRF bypass vectors.
 3. **Monitoring Engine & Failure Handling Review**: Verifying consecutive failure counting, overlap locking, and automatic incident lifecycle in `monitor.service.js` and `monitor.job.js`.
 4. **Analytics Aggregation Refactoring**: Reviewing `analytics.repository.js` handling of empty check sets and `N/A` uptime calculations.
 5. **Automated Test Coverage Review**: Identifying edge cases in `server/tests/integration/api.test.js` and `server/tests/unit/`.
 
-Full prompts and environment logs are recorded in [docs/CODE0_EXPERIENCE.md](docs/CODE0_EXPERIENCE.md).
+Full findings, validation decisions, and prompts are recorded in [docs/CODE0_EXPERIENCE.md](docs/CODE0_EXPERIENCE.md).
 
 ## Documentation & Limitations
 
