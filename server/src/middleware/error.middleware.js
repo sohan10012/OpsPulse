@@ -17,6 +17,16 @@ export function errorHandler(err, req, res, _next) {
   let message = err.message || 'An unexpected error occurred';
   let details = err.details || null;
 
+  // Handle malformed JSON payloads from express.json() body-parser
+  if (
+    err.type === 'entity.parse.failed' ||
+    (err instanceof SyntaxError && err.status === 400)
+  ) {
+    statusCode = 400;
+    code = 'INVALID_JSON';
+    message = 'Request body contains invalid JSON';
+  }
+
   // Handle Mongoose duplicate key error
   if (err.code === 11000) {
     statusCode = 409;
